@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+require('../public/book-state.js');require('../public/sigils.js');require('../public/shared.js');
+assert.equal(RainSigils.effects.length,5);
+let n=31;const pick=RainBook.createEffectPicker(RainSigils.effects,()=>((n=(n*1664525+1013904223)>>>0)/2**32));
+let prev;const seen=new Set();for(let i=0;i<500;i++){const effect=pick();assert.notEqual(effect,prev);assert(!/undefined|NaN/.test(RainSigils.artwork(effect)));assert(RainSigils.artwork(effect).includes('<g'));seen.add(effect);prev=effect}assert.equal(seen.size,5);
+const t=RainBook.timings;assert.equal(t.reveal,2000);assert.equal(t.turn,1500);assert.equal(t.fade,800);assert(t.sigilFade<t.reveal);
+const bytes=s=>Uint8Array.from(Buffer.from(s,'latin1'));
+for(const [header,type] of [['\xff\xd8\xff','jpg'],['\x89PNG\r\n\x1a\n','png'],['GIF89a','gif'],['GIF87a','gif'],['RIFF1234WEBP','webp'],['1234ftypisom','mp4'],['ID3','mp3']])assert.equal(RainShared.detectMediaType(bytes(header)),type);
+for(const bad of ['', 'PNG','GIF88a','1234ftypxxxx'])assert.equal(RainShared.detectMediaType(bytes(bad)),null);
+assert.equal(RainShared.duplicatePersonName({members:[{name:'Ａlice'}],friends:[{name:'alice'}]}),'alice');
+console.log('Passed: all five sigils, 500 non-repeating choices, timing, shared format detection and duplicate-name normalization');

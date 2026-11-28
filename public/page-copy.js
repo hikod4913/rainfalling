@@ -173,6 +173,8 @@
 
   function renderRecords(selected=$('#admin-person').value){
     adminRecords=structuredClone(state.draft.records??defaultRecords);
+    const duplicate=duplicatePersonName(adminRecords);
+    if(duplicate)status.textContent='人物名稱「'+duplicate+'」重複，請先更名或刪除重複角色後再儲存。';
     adminPeople(selected);
     renderGuildAdmin();
     renderMusicList();
@@ -185,6 +187,8 @@
     controls.forEach(button=>{button.disabled=true});
     try{await action();return true}catch(error){
       status.textContent=error.message||'操作失敗，請稍後再試。';
+      toast(status.textContent);
+      if(error.status===401){await openAdmin();return false}
       if(error.status===409){
         try{
           await refreshState();
@@ -213,6 +217,8 @@
     const draft=structuredClone(state.draft);
     draft.records??=structuredClone(defaultRecords);
     await update(draft.records);
+    const duplicate=duplicatePersonName(draft.records);
+    if(duplicate)throw new Error('人物名稱「'+duplicate+'」已存在，請更名或刪除重複角色，這次變更未儲存。');
     await saveDraft(draft,message);
     renderRecords(selected);
   });
@@ -220,14 +226,16 @@
   const publicReady=request('content').then(applySnapshot).catch(()=>{});
 
   const logout=$('#admin-logout');
-  if(cloudflareAccess)logout.href='/cdn-cgi/access/logout';
-  async function openAdmin(allowLoginRedirect){
+  const loginForm=$('#admin-login-form');
+  const loginStatus=$('#admin-access-status');
+  const loginButton=$('#admin-sign-in');
+  async function openAdmin(){
     if(uploadBusy){toast('檔案仍在處理中，請稍候');return}
     gate.hidden=false;
     content.hidden=true;
-    $('#admin-sign-in').hidden=true;
+    loginForm.hidden=true;
     logout.hidden=true;
-    $('#admin-access-status').textContent='正在確認會長權限…';
+    loginStatus.textContent='正在確認登入狀態…';
     if(!dialog.open)dialog.showModal();
     try{
       await Promise.all([publicReady,refreshState()]);
@@ -238,15 +246,44 @@
       content.hidden=false;
       logout.hidden=false;
     }catch(error){
-      if(cloudflareAccess&&allowLoginRedirect&&error.status===401){location.assign('/admin');return}
-      $('#admin-access-status').textContent=error.message||'目前無法確認會長權限。';
-      $('#admin-sign-in').hidden=![401,403].includes(error.status);
-      $('#admin-sign-in').textContent=error.status===403?'切換到會長帳號':'使用會長帳號登入';
-      $('#admin-sign-in').href=cloudflareAccess?'/admin':error.status===403?'/signout-with-chatgpt?return_to=%2F%3Fadmin%3D1':'/signin-with-chatgpt?return_to=%2F%3Fadmin%3D1';
+      loginStatus.textContent=error.status===401?'請輸入後台帳號與密碼。':error.message||'目前無法確認登入狀態。';
+      loginForm.hidden=![401,403].includes(error.status);
     }
   }
-  $('#admin-open').onclick=()=>openAdmin(true);
-  document.addEventListener('rain-admin-return',()=>openAdmin(false));
+  loginForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    loginButton.disabled=true;
+    loginStatus.textContent='正在登入…';
+    try{
+      await request('auth/login','POST',{
+        email:$('#admin-email').value.trim(),
+        password:$('#admin-password').value
+      });
+      $('#admin-password').value='';
+      await openAdmin();
+    }catch(error){
+      loginStatus.textContent=error.message||'暫時無法登入，請稍後再試。';
+    }finally{loginButton.disabled=false}
+  });
+  async function signOut(){
+    if(uploadBusy||busy){toast('資料仍在處理中，請稍候');return}
+    logout.disabled=$('#cms-logout').disabled=true;
+    try{
+      await request('auth/logout','POST',{});
+      state=adminRecords=undefined;
+      $('#admin-password').value='';
+      gate.hidden=false;
+      content.hidden=true;
+      logout.hidden=true;
+      loginForm.hidden=false;
+      loginStatus.textContent='已登出，請輸入帳號與密碼重新登入。';
+      applySnapshot(await request('content'));
+    }catch(error){toast(error.message||'登出失敗，請稍後再試。')}
+    finally{logout.disabled=$('#cms-logout').disabled=false}
+  }
+  logout.onclick=$('#cms-logout').onclick=signOut;
+  $('#admin-open').onclick=openAdmin;
+  document.addEventListener('rain-admin-return',openAdmin);
 
   sections.forEach(({name},index)=>select.add(new Option(name,index)));
   select.addEventListener('change',renderFields);
@@ -269,7 +306,7 @@
   fileInput.addEventListener('change',async()=>{
     const file=fileInput.files[0];
     if(!file){renderImages();return}
-    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024){
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>uploadLimits.image){
       renderImages();
       status.textContent='請選擇 5 MB 以內的 JPG、PNG 或 WebP。';
       return;
@@ -347,3 +384,4 @@
     });
   });
 })();
+

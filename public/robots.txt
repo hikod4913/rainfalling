@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /admin
+Disallow: /api/admin/
+
+Sitemap: https://rainfalling.hikod4913.workers.dev/sitemap.xml

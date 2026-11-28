@@ -52,7 +52,7 @@ header, header.scrolled {
 
 .hero h1 {
   font-weight: 700;
-  font-size: clamp(60px, 8vw, 118px);
+  font-size: clamp(67.2px, 8vw, 132.16px);
   line-height: 1.22;
   letter-spacing: .045em;
   text-shadow: 0 0 50px #7bf6d62c;
@@ -73,7 +73,7 @@ header, header.scrolled {
 
 .hero-kicker-code {
   color: #a6bcc7;
-  font: 10px/1.4 monospace;
+  font: 11.2px/1.4 monospace;
   letter-spacing: .08em;
 }
 
@@ -99,14 +99,14 @@ header, header.scrolled {
 
 .hero-readout b {
   color: #a4ffe0;
-  font: 500 26px/1 monospace;
+  font: 500 29.12px/1 monospace;
   font-variant-numeric: tabular-nums;
 }
 
 .hero-readout small {
   display: block;
   margin-top: 8px;
-  font-size: 10px;
+  font-size: 11.2px;
   color: #a6bcc7;
 }
 
@@ -223,7 +223,7 @@ header, header.scrolled {
 
 .magic-title b {
   font-weight: 700;
-  font-size: clamp(22px,4vw,42px);
+  font-size: clamp(24.64px,4vw,47.04px);
   letter-spacing: .12em;
   color: #f5ffff;
 }
@@ -245,14 +245,14 @@ header, header.scrolled {
 
 @media (max-width:700px) {
   .hero h1 {
-    font-size: clamp(50px,13vw,78px);
+    font-size: clamp(56px,13vw,87.36px);
   }
   .hero-readout {
     justify-content: center;
     margin-inline: auto;
   }
   .hero-readout b {
-    font-size: 20px;
+    font-size: 22.4px;
   }
   .hero-shade {
     background: linear-gradient(0deg,#060b12,transparent 56%);

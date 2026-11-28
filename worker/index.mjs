@@ -1,4 +1,5 @@
-const uploadLimit=5*1024*1024;
+import '../public/shared.js';
+const {personRoles,viewLabels,uploadLimits,duplicatePersonName,detectMediaType,mediaMime}=globalThis.RainShared;
 const imageSlots=['home','chapter-0','chapter-1','chapter-2','chapter-3'];
 const assetId=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const copyLimits={
@@ -11,54 +12,88 @@ const json=(data,status=200)=>Response.json(data,{
 });
 const fail=(message,status)=>json({error:message},status);
 const isRecord=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
-const accessAlgorithm={name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'};
 const jwtBytes=value=>Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')),char=>char.charCodeAt(0));
-const jwtJson=value=>JSON.parse(new TextDecoder().decode(jwtBytes(value)));
-
+const sessionCookie='__Host-rain-admin';
+const sessionSeconds=12*60*60;
+const hex=bytes=>Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
+const unhex=value=>Uint8Array.from(value.match(/../g),byte=>parseInt(byte,16));
+const encode=value=>new TextEncoder().encode(value);
+const tokenHash=async token=>hex(await crypto.subtle.digest('SHA-256',encode(token)));
+function sessionToken(request){
+ return request.headers.get('Cookie')?.split(';').map(cookie=>cookie.trim())
+  .find(cookie=>cookie.startsWith(sessionCookie+'='))?.slice(sessionCookie.length+1);
+}
+function loginCookie(token,seconds=sessionSeconds){
+ return sessionCookie+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+seconds;
+}
 async function isOwner(request,env){
- if(!env.GUILD_ADMIN_EMAIL)return false;
- const email=env.GUILD_ADMIN_EMAIL.toLowerCase();
- if(!env.ACCESS_TEAM_DOMAIN){
-  return Boolean(request.headers.get('oai-authenticated-user-id')&&
-   request.headers.get('oai-authenticated-user-email')?.toLowerCase()===email);
+ const token=sessionToken(request);
+ if(!token||!/^[a-f0-9]{64}$/.test(token))return false;
+ const session=await env.DB.prepare('SELECT expires_at FROM admin_sessions WHERE token_hash = ?')
+  .bind(await tokenHash(token)).first();
+ return Boolean(session&&session.expires_at>Math.floor(Date.now()/1000));
+}
+async function authenticate(request,env,path){
+ if(request.method!=='POST')return fail('不支援的操作',405);
+ if(request.headers.get('Origin')!==new URL(request.url).origin||
+  request.headers.get('X-Rain-Admin')!=='1')return fail('來源驗證失敗',403);
+ if(path==='logout'){
+  const token=sessionToken(request);
+  if(token&&/^[a-f0-9]{64}$/.test(token)){
+   await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(await tokenHash(token)).run();
+  }
+  const response=json({ok:true});
+  response.headers.set('Set-Cookie',loginCookie('',0));
+  return response;
  }
- const token=request.headers.get('Cf-Access-Jwt-Assertion');
- if(!env.ACCESS_AUD||!token||token.length>16384)return false;
- const parts=token.split('.');
- if(parts.length!==3)return false;
- const [header,payload,signature]=parts;
- const issuer='https://'+env.ACCESS_TEAM_DOMAIN;
- try{
-  const {alg,kid}=jwtJson(header);
-  const claims=jwtJson(payload);
-  const now=Date.now()/1000;
-  if(alg!=='RS256'||typeof kid!=='string'||claims.iss!==issuer||
-   !Array.isArray(claims.aud)||!claims.aud.includes(env.ACCESS_AUD)||
-   !Number.isFinite(claims.exp)||claims.exp<=now||(claims.nbf!==undefined&&
-   (!Number.isFinite(claims.nbf)||claims.nbf>now))||
-   typeof claims.email!=='string'||claims.email.toLowerCase()!==email)return false;
-  const response=await fetch(issuer+'/cdn-cgi/access/certs',{redirect:'manual',cf:{cacheEverything:true,cacheTtl:300}});
-  if(!response.ok)return false;
-  const {keys}=await response.json();
-  const key=keys.find(key=>key.kid===kid&&key.kty==='RSA');
-  if(!key)return false;
-  const publicKey=await crypto.subtle.importKey('jwk',key,accessAlgorithm,false,['verify']);
-  return await crypto.subtle.verify(accessAlgorithm,publicKey,jwtBytes(signature),
-   new TextEncoder().encode(header+'.'+payload));
- }catch{return false}
+ if(path!=='login')return fail('操作不存在',404);
+ if(!env.ADMIN_PASSWORD_VERIFIER||!env.GUILD_ADMIN_EMAIL)return fail('登入設定尚未完成',503);
+ if(Number(request.headers.get('Content-Length'))>2048)return fail('內容太大',413);
+ const text=await request.text();
+ if(text.length>2048)return fail('內容太大',413);
+ let body;
+ try{body=JSON.parse(text)}catch{return fail('資料格式錯誤',400)}
+ if(!isRecord(body)||typeof body.email!=='string'||body.email.length>254||
+  typeof body.password!=='string'||body.password.length>256)return fail('帳號或密碼不正確',401);
+ const now=Math.floor(Date.now()/1000);
+ const address=await tokenHash(request.headers.get('CF-Connecting-IP')||'unknown');
+ const attempt=await env.DB.prepare(
+  'INSERT INTO admin_login_attempts (address, window_start, attempts) VALUES (?, ?, 1) '+
+  'ON CONFLICT(address) DO UPDATE SET attempts = CASE WHEN window_start <= ? THEN 1 ELSE attempts + 1 END, '+
+  'window_start = CASE WHEN window_start <= ? THEN excluded.window_start ELSE window_start END RETURNING attempts')
+  .bind(address,now,now-900,now-900).first();
+ if(attempt.attempts>10)return fail('登入嘗試過多，請於 15 分鐘後再試',429);
+ const {salt,verifier}=JSON.parse(env.ADMIN_PASSWORD_VERIFIER);
+ const material=await crypto.subtle.importKey('raw',encode(body.password),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:unhex(salt),iterations:100000},
+  material,{name:'HMAC',hash:'SHA-256',length:256},false,['verify']);
+ const valid=await crypto.subtle.verify('HMAC',key,unhex(verifier),encode('rainfalling-admin-login-v1'));
+ if(!valid||body.email.trim().toLowerCase()!==env.GUILD_ADMIN_EMAIL.toLowerCase())return fail('帳號或密碼不正確',401);
+ const token=hex(crypto.getRandomValues(new Uint8Array(32)));
+ await env.DB.batch([
+  env.DB.prepare('DELETE FROM admin_sessions WHERE expires_at <= ?').bind(now),
+  env.DB.prepare('DELETE FROM admin_login_attempts WHERE window_start <= ? OR address = ?').bind(now-900,address),
+  env.DB.prepare('INSERT INTO admin_sessions (token_hash, expires_at) VALUES (?, ?)').bind(await tokenHash(token),now+sessionSeconds)
+ ]);
+ const previous=sessionToken(request);
+ if(previous&&/^[a-f0-9]{64}$/.test(previous)){
+  await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(await tokenHash(previous)).run();
+ }
+ const response=json({ok:true});
+ response.headers.set('Set-Cookie',loginCookie(token));
+ return response;
 }
 
 
-const personRoles=['會長','副會長','理事','成員'];
 const personMedia=['jpg','png','gif','webp','mp4'];
-const personViews=['gallery','front','side','back','group','sheet'];
+const personViews=Object.keys(viewLabels);
 const shortText=(value,max,required=false)=>typeof value==='string'&&value.length<=max&&(!required||Boolean(value.trim()));
 const onlyKeys=(value,keys)=>Object.keys(value).every(key=>keys.includes(key));
 const validId=id=>typeof id==='string'&&assetId.test(id);
 
 function validateRecords(records){
  if(!isRecord(records)||!onlyKeys(records,['members','friends','guilds','tracks'])||
-  !Array.isArray(records.guilds)||records.guilds.length>200||!Array.isArray(records.tracks)||records.tracks.length>2)return false;
+  !Array.isArray(records.guilds)||records.guilds.length>200||!Array.isArray(records.tracks)||records.tracks.length>10)return false;
  const names=new Set();
  for(const guild of records.guilds){
   if(!isRecord(guild)||!onlyKeys(guild,['name','disabled'])||!shortText(guild.name,40,true)||
@@ -127,25 +162,13 @@ function validateDraft(value){
 }
 
 function detectImage(bytes){
- if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';
- const prefix=String.fromCharCode(...bytes.subarray(0,12));
- if(prefix.startsWith('\x89PNG\r\n\x1a\n'))return 'image/png';
- if(prefix.startsWith('RIFF')&&prefix.slice(8)==='WEBP')return 'image/webp';
- return null;
+ const type=detectMediaType(bytes);
+ return ['jpg','png','webp'].includes(type)?mediaMime[type]:null;
 }
-
-function detectMedia(bytes){
- const image=detectImage(bytes);
- if(image)return image;
- const prefix=String.fromCharCode(...bytes.subarray(0,32));
- if(/^GIF8[79]a/.test(prefix))return 'image/gif';
- if(prefix.slice(4,8)==='ftyp'&&['isom','iso2','mp41','mp42','avc1','M4V '].includes(prefix.slice(8,12)))return 'video/mp4';
- if(prefix.startsWith('ID3')||(bytes[0]===255&&(bytes[1]&224)===224))return 'audio/mpeg';
- return null;
-}
+function detectMedia(bytes){return mediaMime[detectMediaType(bytes)]||null}
 
 async function uploadFile(request,env,media){
- const limit=media?25*1024*1024:uploadLimit;
+ const limit=media?uploadLimits.media:uploadLimits.image;
  const stream=request.body?.getReader();
  if(!stream)return fail('請選擇圖片',400);
  const chunks=[];
@@ -172,11 +195,7 @@ async function readState(env){
 }
 
 async function admin(request,env,path){
- if(!await isOwner(request,env)){
-  if(env.ACCESS_TEAM_DOMAIN)return fail('請先登入會長帳號',401);
-  return fail(request.headers.has('oai-authenticated-user-id')?'此帳號沒有會長權限':'請先登入會長帳號',
-   request.headers.has('oai-authenticated-user-id')?403:401);
- }
+ if(!await isOwner(request,env))return fail('請先登入後台帳號',401);
  if(path.startsWith('media/')&&['GET','HEAD'].includes(request.method)){
   const id=path.slice(6);
   return assetId.test(id)?serveMedia(request,env,id):fail('找不到檔案',404);
@@ -201,15 +220,23 @@ async function admin(request,env,path){
  let result;
  if(path==='draft'){
   if(!validateDraft(body.draft))return fail('欄位或圖片設定不正確',400);
+  const duplicate=duplicatePersonName(body.draft.records);
+  if(duplicate)return fail('人物名稱「'+duplicate+'」已存在，請更名或刪除重複角色後再儲存',422);
   result=await env.DB.prepare('UPDATE content_state SET draft = ?, revision = revision + 1 WHERE id = 1 AND revision = ?')
    .bind(JSON.stringify(body.draft),revision).run();
  }else if(path==='restore'){
   const version=Number.isSafeInteger(body.version)&&await env.DB.prepare('SELECT content FROM content_versions WHERE version = ?')
    .bind(body.version).first();
   if(!version)return fail('找不到這個版本',404);
+  const duplicate=duplicatePersonName(JSON.parse(version.content).records);
+  if(duplicate)return fail('此版本的人物名稱「'+duplicate+'」重複，無法還原',422);
   result=await env.DB.prepare('UPDATE content_state SET draft = ?, revision = revision + 1 WHERE id = 1 AND revision = ?')
    .bind(version.content,revision).run();
  }else if(path==='publish'){
+  const row=await readState(env);
+  if(row.revision!==revision)return fail('資料已更新，請重新載入草稿',409);
+  const duplicate=duplicatePersonName(JSON.parse(row.draft).records);
+  if(duplicate)return fail('人物名稱「'+duplicate+'」重複，請先更名或刪除重複角色再發布',422);
   [,result]=await env.DB.batch([
    env.DB.prepare('INSERT INTO content_versions (version, content) SELECT revision + 1, draft FROM content_state WHERE id = 1 AND revision = ? AND published <> draft').bind(revision),
    env.DB.prepare('UPDATE content_state SET published = draft, revision = revision + 1 WHERE id = 1 AND revision = ? AND published <> draft').bind(revision)
@@ -251,10 +278,10 @@ export default {
  async fetch(request,env){
   const {pathname}=new URL(request.url);
   try{
+   if(pathname.startsWith('/api/auth/'))return await authenticate(request,env,pathname.slice(10));
    if(pathname.startsWith('/api/admin/'))return await admin(request,env,pathname.slice(11));
    if(request.method!=='GET'&&request.method!=='HEAD')return fail('不支援的操作',405);
-   if(env.ACCESS_TEAM_DOMAIN&&['/admin','/admin/'].includes(pathname)){
-    if(!await isOwner(request,env))return fail('請先登入會長帳號',401);
+   if(['/admin','/admin/'].includes(pathname)){
     return new Response(null,{status:303,headers:{Location:'/?admin=1','Cache-Control':'no-store'}});
    }
    if(pathname==='/api/content'){
@@ -299,3 +326,4 @@ export default {
   }
  }
 };
+
