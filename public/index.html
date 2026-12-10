@@ -12,7 +12,7 @@
 .grimoire .memory-loader:not(.is-ready)>.closed-book{opacity:1!important;background:transparent!important;border-color:transparent!important;box-shadow:none!important;transform:perspective(1400px) rotateY(-6deg)}
 .grimoire .memory-loader:not(.is-ready) .closed-book>*:not(.arrival-trace){opacity:0!important}
 .grimoire .memory-loader .arrival-trace{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;color:#dfbd7b;z-index:9}
-.arrival-trace path,.arrival-trace rect,.arrival-trace circle{fill:none;stroke:currentColor;stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-dasharray:1;stroke-dashoffset:1;stroke-linecap:round;stroke-linejoin:round;animation:arrivalDraw 2s ease-in-out forwards;animation-delay:var(--delay,0s)}
+.arrival-trace path,.arrival-trace rect,.arrival-trace circle{fill:none;stroke:currentColor;stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-dasharray:none;stroke-dashoffset:0;stroke-linecap:round;stroke-linejoin:round;animation:none!important}
 @keyframes arrivalDraw{to{stroke-dashoffset:0}}
 .grimoire .memory-loader.is-ready .arrival-trace{opacity:0;transition:opacity .5s;display:none}
 .grimoire .memory-loader:not(.is-ready) .arrival-counter{position:absolute;top:calc(50% + min(245px,38vh));left:50%;transform:translateX(-50%);color:#efd39c;z-index:10}
@@ -125,15 +125,15 @@
 </section>
 </div></dialog><div id="toast" role="status" aria-live="polite"></div><script defer src="./shared.js?v=magic-five-34"></script><script defer src="./media-preload.js?v=mp4-preload-52"></script><script defer src="./app.js?v=music-limit-86"></script><script defer src="./book-state.js?v=magic-five-34"></script><script defer src="./sigils.js?v=magic-five-34"></script><script defer src="./technology.js?v=entrance-87"></script><script defer src="./page-copy.js?v=shared-core"></script><script>
 document.addEventListener('DOMContentLoaded',function(){
-const loader=document.getElementById('memory-loader'),book=loader.querySelector('.closed-book'),enter=document.getElementById('enter-memory');
+const loader=document.getElementById('memory-loader'),book=loader?.querySelector('.closed-book'),enter=document.getElementById('enter-memory');
 if(!loader||!book||!enter)return;
 loader.classList.remove('is-ready');enter.disabled=true;
-book.insertAdjacentHTML('beforeend','<svg class="arrival-trace" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true"><rect x="1" y="1" width="96" height="136" rx="3" pathLength="1"/><path d="M8 2V137 M97 4L100 7V140H5L1 137" pathLength="1" style="--delay:.65s"/><rect x="12" y="8" width="77" height="124" rx="1" pathLength="1" style="--delay:1.2s"/><path d="M15 22V12H25 M76 128H86V118 M89 30H98V36H89 M89 104H98V110H89" pathLength="1" style="--delay:1.7s"/><circle cx="50" cy="48" r="18" pathLength="1" style="--delay:2.2s"/><path d="M50 33L54 44 66 45 57 52 60 64 50 57 40 64 43 52 34 45 46 44Z" pathLength="1" style="--delay:2.6s"/></svg>');
+book.insertAdjacentHTML('beforeend','<svg class="arrival-trace" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true"><rect x="1" y="1" width="96" height="136" rx="3"/><path d="M8 2V137 M97 4L100 7V140H5L1 137" style="--delay:.65s"/><rect x="12" y="8" width="77" height="124" rx="1" style="--delay:1.2s"/><path d="M15 22V12H25 M76 128H86V118 M89 30H98V36H89 M89 104H98V110H89" style="--delay:1.7s"/><circle cx="50" cy="48" r="18" style="--delay:2.2s"/><path d="M50 33L54 44 66 45 57 52 60 64 50 57 40 64 43 52 34 45 46 44Z" style="--delay:2.6s"/></svg>');
 const counter=document.createElement('span');counter.className='arrival-counter';counter.textContent='0%';loader.append(counter);
-const start=performance.now(),duration=5500;
+const paths=[...book.querySelectorAll('.arrival-trace rect,.arrival-trace path,.arrival-trace circle')];const lengths=paths.map(p=>p.getTotalLength());const total=lengths.reduce((a,b)=>a+b,0);paths.forEach((p,i)=>{p.style.setProperty('stroke-dasharray',`${lengths[i]} ${lengths[i]}`,'important');p.style.setProperty('stroke-dashoffset',String(lengths[i]),'important');p.style.setProperty('visibility','hidden','important')});const start=performance.now(),duration=5500;
 let done=false;function finish(){if(done)return;done=true;loader.classList.add('is-ready');enter.disabled=false;book.querySelector('.arrival-trace')?.remove();counter.remove()}
 const images=[...document.querySelectorAll('#home img')];const ready=Promise.allSettled(images.map(img=>img.decode?img.decode():Promise.resolve()));let assets=false;ready.then(()=>assets=true);setTimeout(()=>assets=true,6500);
-function tick(now){if(done)return;const p=Math.min(1,(now-start)/duration);counter.textContent=Math.min(99,Math.floor(p*100))+'%';if(p===1&&assets){counter.textContent='100%';finish()}else requestAnimationFrame(tick)}
+function tick(now){if(done)return;const p=Math.min(1,(now-start)/duration);let remaining=Math.min(1,(now-start)/5000)*total;paths.forEach((el,i)=>{const drawn=Math.max(0,Math.min(lengths[i],remaining));el.style.setProperty('visibility',drawn>0?'visible':'hidden','important');el.style.setProperty('stroke-dashoffset',String(lengths[i]-drawn),'important');remaining-=lengths[i]});counter.textContent=Math.min(99,Math.floor(p*100))+'%';if(p===1&&assets){counter.textContent='100%';finish()}else requestAnimationFrame(tick)}
 requestAnimationFrame(tick);setTimeout(finish,8000);
 });
 </script></body></html>
