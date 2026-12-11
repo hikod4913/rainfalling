@@ -654,7 +654,7 @@ $('#guild-list').onclick=event=>{
 let tracks=[],trackIndex=-1,musicRequested=false;
 const modeNames={all:'全部循環',one:'單曲循環',shuffle:'隨機播放',shuffleAll:'隨機播放＋全部循環'};
 let musicMode='shuffleAll',shuffleQueue=[],shuffleFinished=false;
-try{const saved=localStorage.getItem('rainfalling-music-mode');if(Object.hasOwn(modeNames,saved))musicMode=saved}catch{}
+try{const saved=localStorage.getItem('rainfalling-music-mode');if(Object.prototype.hasOwnProperty.call(modeNames,saved))musicMode=saved}catch{}
 function isShuffle(){return musicMode==='shuffle'||musicMode==='shuffleAll'}
 function resetShuffle(){shuffleQueue=tracks.map((_,i)=>i).filter(i=>i!==trackIndex);for(let i=shuffleQueue.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffleQueue[i],shuffleQueue[j]]=[shuffleQueue[j],shuffleQueue[i]]}shuffleFinished=false}
 function nextMusic(manual=false){if(!tracks.length)return;if(musicMode==='one'&&!manual){audio.currentTime=0;startBackgroundMusic();return}if(isShuffle()){if(!shuffleQueue.length){if(musicMode==='shuffle'&&!manual){musicRequested=false;shuffleFinished=true;showMusicState(false);return}resetShuffle()}setTrack(shuffleQueue.length?shuffleQueue.shift():trackIndex)}else setTrack(trackIndex+1)}
@@ -700,7 +700,7 @@ $('#music-toggle').onclick=()=>{
 };
 $('#music-next').onclick=()=>{if(!tracks.length)return toast('尚未加入歌曲');nextMusic(true)};
 $('#music-volume').oninput=e=>audio.volume=Number(e.target.value);
-audio.onended=()=>{if(musicRequested)setTrack(randomTrackIndex())};
+audio.onended=()=>{if(musicRequested)nextMusic(false)};
 function showMusicState(playing){
  $('#music-bar').classList.toggle('playing',playing);
  $('#music-toggle').textContent=playing?'Ⅱ':'▶';
