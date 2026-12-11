@@ -49,26 +49,7 @@ async function unlock(index){
 }
 function printLeaf(page){
  const leaf=turn.querySelector('.turn-leaf');leaf.replaceChildren();
- // Blank paper strips preserve the hinge and hide content during the turn.
- const back=turn.dataset.direction==='back';
- const width=parseFloat(turn.style.width)/(matchMedia('(max-width:760px)').matches?1:2);
- const count=20,ribbonWidth=width/count;
- turn.style.setProperty('--ribbon-width',ribbonWidth+'px');
- let parent=leaf;
- for(let index=0;index<count;index++){
-  const ribbon=document.createElement('div');ribbon.className='paper-ribbon';
-  const skin=document.createElement('div');skin.className='paper-skin';
-  const print=document.createElement('div');print.className='leaf-print'+(page.id==='home'?' exhibition-hero':'');print.inert=true;
-  const position=back?count-1-index:index;
-  skin.style.backgroundSize=width+'px '+turn.style.height;
-  skin.style.backgroundPosition=-position*ribbonWidth+'px 0';
-  skin.style.setProperty('--bend-shade',String(Math.sin(index/(count-1)*Math.PI)));
-  const offset=(back?0:page.clientWidth-width)+position*ribbonWidth;
-  print.style.width=page.clientWidth+'px';print.style.left=-offset+'px';
-  const style=getComputedStyle(page);print.style.padding=[style.paddingTop,style.paddingRight,style.paddingBottom,style.paddingLeft].join(' ');
-  print.style.top=-page.scrollTop+'px';
-  ribbon.append(skin);parent.append(ribbon);parent=ribbon;
- }
+ const skin=document.createElement('div');skin.className='flat-paper';leaf.append(skin);
 }
 async function playStardust(page){
  const bounds=book.getBoundingClientRect(),layer=document.createElement('div');
@@ -208,19 +189,13 @@ function resetBook(){state.reset();pickReturn.reset();pickSigil.reset();pages.fo
 enter.onclick=async()=>{
  if(entered||busy||enter.disabled)return;
  busy=true;enter.disabled=true;musicRequested=true;startBackgroundMusic();resetBook();root.classList.remove('js-booting');
- const closed=$('.closed-book'),seal=$('.cover-star'),aura=$('.cover-awakening'),bookRect=closed.getBoundingClientRect(),sealRect=seal.getBoundingClientRect();
- aura.style.left=`${sealRect.left+sealRect.width/2-bookRect.left}px`;aura.style.top=`${sealRect.top+sealRect.height/2-bookRect.top}px`;
- loader.classList.add('opening-magic');await sleep(2400);
- const from=closed.getBoundingClientRect(),bounds=book.getBoundingClientRect();
+ const closed=$('.closed-book'),from=closed.getBoundingClientRect(),bounds=book.getBoundingClientRect();
  const single=matchMedia('(max-width:760px)').matches,width=bounds.width/(single?1:2);
  pages[0].style.visibility='hidden';Object.assign(turn.style,{top:bounds.top+'px',left:bounds.left+'px',width:bounds.width+'px',height:bounds.height+'px',bottom:'auto',right:'auto'});
  turn.dataset.direction='forward';turn.dataset.effect='opening';printLeaf(pages[0]);
- const count=20,ribbonWidth=width/count;
- turn.querySelectorAll('.paper-skin').forEach((skin,index)=>{
-  const cover=closed.cloneNode(true);cover.className='closed-book opening-cover-print';cover.removeAttribute('style');
-  cover.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));cover.querySelectorAll('button,.seal-sparks').forEach(node=>node.remove());
-  Object.assign(cover.style,{width:width+'px',height:bounds.height+'px',left:-index*ribbonWidth+'px'});cover.inert=true;skin.replaceChildren(cover);
- });
+ const cover=closed.cloneNode(true);cover.className='closed-book opening-cover-print';cover.removeAttribute('style');
+ cover.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));cover.querySelectorAll('button,.seal-sparks').forEach(node=>node.remove());
+ Object.assign(cover.style,{width:'100%',height:'100%',left:'0'});cover.inert=true;turn.querySelector('.flat-paper').append(cover);
  const drift=single?0:-width/2,rise=from.top+from.height/2-bounds.top-bounds.height/2;
  book.style.setProperty('--opening-drift',drift+'px');turn.style.setProperty('--opening-drift',drift+'px');
  book.style.setProperty('--opening-rise',rise+'px');turn.style.setProperty('--opening-rise',rise+'px');
@@ -229,7 +204,7 @@ enter.onclick=async()=>{
  const openingMotion=turn.animate([{transform:`translate(${drift}px,${rise}px) scale(${from.width/width},${from.height/bounds.height})`},{transform:'translate(0,0) scale(1,1)'}],{duration:2000,easing:'cubic-bezier(.25,.8,.25,1)',fill:'both'});
  await sleep(2000);
  openingMotion.cancel();turn.classList.remove('turning','opening-spread');book.classList.remove('opening-spread');turn.querySelector('.turn-leaf').replaceChildren();
- loader.classList.remove('opening-magic');await unlock(0);pages[0].style.visibility='';stamp(pages[0]);
+ loader.classList.remove('opening-magic');pages[0].style.visibility='';stamp(pages[0]);
  entered=true;busy=false;render();$('main').inert=false;$('header').inert=false;$('#music-bar').inert=false;
  const url=new URL(location.href),adminReturn=url.searchParams.get('admin')==='1';url.hash='';url.searchParams.delete('admin');history.replaceState(null,'',url);
  if(adminReturn)document.dispatchEvent(new Event('rain-admin-return'));
