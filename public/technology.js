@@ -225,7 +225,7 @@ enter.onclick=async()=>{
  book.style.setProperty('--opening-drift',drift+'px');turn.style.setProperty('--opening-drift',drift+'px');
  book.style.setProperty('--opening-rise',rise+'px');turn.style.setProperty('--opening-rise',rise+'px');
  turn.style.setProperty('--opening-scale-x',from.width/width);turn.style.setProperty('--opening-scale-y',from.height/bounds.height);
- turn.classList.add('opening-spread','turning');loader.hidden=true;loader.inert=true;
+ turn.classList.add('opening-spread','turning');loader.classList.remove('opening-magic');loader.hidden=true;loader.inert=true;
  const openingMotion=turn.animate([{transform:`translate(${drift}px,${rise}px) scale(${from.width/width},${from.height/bounds.height})`},{transform:'translate(0,0) scale(1,1)'}],{duration:2000,easing:'cubic-bezier(.25,.8,.25,1)',fill:'both'});
  await sleep(2000);
  openingMotion.cancel();turn.classList.remove('turning','opening-spread');book.classList.remove('opening-spread');turn.querySelector('.turn-leaf').replaceChildren();
