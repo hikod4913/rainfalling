@@ -121,7 +121,7 @@
 document.addEventListener('DOMContentLoaded',function(){
 const loader=document.getElementById('memory-loader'),book=loader?.querySelector('.closed-book'),enter=document.getElementById('enter-memory');
 if(!loader||!book||!enter)return;
-loader.classList.add('is-ready','arrival-building');enter.disabled=true;
+enter.disabled=true;enter.style.setProperty('visibility','hidden','important');loader.classList.add('is-ready','arrival-building');
 const frame=book.querySelector('.cover-border'),star=book.querySelector('.cover-star'),svg=star.querySelector('svg');
 const saved=new Map();function set(el,k,v){if(!saved.has(el))saved.set(el,el.getAttribute('style'));el.style.setProperty(k,v,'important')}
 const clamp=x=>Math.max(0,Math.min(1,x)),phase=(t,a,b)=>clamp((t-a)/(b-a));
@@ -144,9 +144,9 @@ let rem=phase(t,0,3.5)*total;paths.forEach((p,i)=>{stroke(p,clamp(rem/lengths[i]
 material.style.opacity=phase(t,1.8,8);ornaments.forEach(el=>set(el,'opacity',String(phase(t,2.5,5))));
 set(star,'opacity',String(phase(t,3,3.4)));stars.forEach((p,i)=>{stroke(p,phase(t,3.2+i*.65,4.5+i*.65),p.getTotalLength());if(fills[i]!=='none')set(p,'fill', 'rgba(199,162,97,'+phase(t,4.5,6)+')')});
 letters.forEach((chars,i)=>reveal(chars,phase(t,4.8+i*.45,5.7+i*.45)));
-set(enter,'visibility',t>=7.7?'visible':'hidden');set(enter,'opacity',t>=7.7?'1':'0');stroke(bp,phase(t,7.7,8.7),bp.getTotalLength());set(enter,'color','#dfbd7b');reveal(buttonLetters,phase(t,8.7,9.6));
-if(t>=9.6){set(frame,'border-color','#c1a16b');set(frame,'outline-color','#76532f');set(star,'border-color','#b89964');trace.style.opacity=1-phase(t,9.6,10.3);set(enter,'background-image',buttonBg);set(enter,'color','#2b1b10');set(enter,'border-color','#e0c38b');}
-if(t>=10.3){originals.forEach(({parent,chars},n)=>{if(chars.length){chars[0].before(n);chars.forEach(c=>c.remove())}});saved.forEach((v,el)=>{if(v===null)el.removeAttribute('style');else el.setAttribute('style',v)});material.remove();trace.remove();outline.remove();loader.classList.remove('arrival-building');enter.disabled=false;return}requestAnimationFrame(tick)}
+set(enter,'visibility',t>=10.3?'visible':'hidden');set(enter,'opacity',String(phase(t,10.3,10.8)));stroke(bp,phase(t,10.3,11),bp.getTotalLength());set(enter,'color','#dfbd7b');reveal(buttonLetters,phase(t,11,11.9));
+if(t>=9.6){set(frame,'border-color','#c1a16b');set(frame,'outline-color','#76532f');set(star,'border-color','#b89964');trace.style.opacity=1-phase(t,9.6,10.3);if(t>=11.9){set(enter,'background-image',buttonBg);set(enter,'color','#2b1b10');set(enter,'border-color','#e0c38b');}}
+if(t>=12.2){originals.forEach(({parent,chars},n)=>{if(chars.length){chars[0].before(n);chars.forEach(c=>c.remove())}});saved.forEach((v,el)=>{if(v===null)el.removeAttribute('style');else el.setAttribute('style',v)});material.remove();trace.remove();outline.remove();loader.classList.remove('arrival-building');enter.style.removeProperty('visibility');enter.disabled=false;return}requestAnimationFrame(tick)}
 requestAnimationFrame(tick);
 });
 </script></body></html>
